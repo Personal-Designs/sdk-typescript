@@ -275,7 +275,12 @@ export class ProoflineClient extends Operations {
             review,
             "the review did not finish before timeoutMs",
           );
-        throw error;
+        if (!isGatewayError(error)) throw error;
+        await sleep(
+          Math.min(interval, Math.max(0, deadline - performance.now())),
+        );
+        interval = Math.min(interval * 2, 60_000);
+        continue;
       }
       validateReview(review, reviewId);
       const status = terminal(review);
@@ -301,6 +306,14 @@ export class ProoflineClient extends Operations {
 }
 
 import { ProoflineError } from "./transport.js";
+
+// A gateway hiccup (502 or 504) can clear up by the next check.
+function isGatewayError(error: unknown): boolean {
+  return (
+    error instanceof ProoflineError &&
+    (error.status === 502 || error.status === 504)
+  );
+}
 
 function protocol(detail: string): ProoflineError {
   return new ProoflineError(0, "urn:proofline:sdk:invalid-response", detail);
